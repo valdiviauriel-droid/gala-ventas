@@ -221,10 +221,10 @@ tfoot td{font-weight:800;border-bottom:0}
 <div id="sinred" hidden>Sin internet · las ventas se guardan en este equipo</div>
 <div id="toast" role="status"></div>
 <div id="dmodal" hidden><form id="dform">
-  <h3 style="margin-bottom:8px">Configurar este dispositivo</h3>
+  <h3 style="margin-bottom:8px">Configurar este dispositivo <span class="nota" style="font-weight:600">· versión 10</span></h3>
   <label for="dclave" style="font-weight:700">Clave de tienda</label>
   <p class="nota" style="margin:2px 0 6px">La da el encargado. Se escribe una sola vez en este equipo.</p>
-  <input id="dclave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave de tienda" style="margin-bottom:14px">
+  <input id="dclave" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Clave de tienda" style="margin-bottom:14px">
   <label for="dsuc" style="font-weight:700">Sucursal</label>
   <select id="dsuc" style="width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;margin:6px 0 14px;background:#fff"></select>
   <label for="dnom" style="font-weight:700">Nombre del dispositivo</label>
@@ -245,7 +245,9 @@ function lee(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}cat
 function escribe(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 var PEND=lee('gala_pend',[]);   // ventas aún no confirmadas por Google
 var RESP=lee('gala_resp',[]);   // respaldo de las últimas 1000 ventas en este equipo
-var DISP=lee('gala_disp',''),SUC=lee('gala_suc',''),CLAVE_T=lee('gala_clave','');
+/* La clave no distingue mayúsculas, espacios ni guiones largos que ponga el teclado */
+function normClave(c){return String(c||'').trim().toLowerCase().replace(/\s+/g,'').replace(/[\u2010-\u2015\u2212]/g,'-')}
+var DISP=lee('gala_disp',''),SUC=lee('gala_suc',''),CLAVE_T=normClave(lee('gala_clave',''));
 function pintaDisp(){$('dispb').textContent=(DISP||'Sin nombre')+' · '+(SUC||'sin sucursal');$('sucTit').textContent=SUC||''}
 function llenaSuc(){var l=(E.sucursales||[]),act=$('dsuc').value||SUC;
   $('dsuc').innerHTML=l.length?l.map(function(n){return '<option'+(n===act?' selected':'')+'>'+esc(n)+'</option>'}).join(''):'<option value="">Conéctate a internet para cargar las sucursales</option>'}
@@ -463,7 +465,7 @@ function renderTodo(){$('hoy').textContent=fLarga(E.hoy||ahora().fecha);renderPe
 renderTicket();pintaDisp();if(!DISP||!SUC||!CLAVE_T)pideDisp();
 $('dispb').addEventListener('click',pideDisp);
 $('dcan').addEventListener('click',function(){$('dmodal').hidden=true});
-$('dform').addEventListener('submit',function(e){e.preventDefault();var n=$('dnom').value.trim().slice(0,40),sc=$('dsuc').value,cl=$('dclave').value.trim();
+$('dform').addEventListener('submit',function(e){e.preventDefault();var n=$('dnom').value.trim().slice(0,40),sc=$('dsuc').value,cl=normClave($('dclave').value);
   if(!cl){$('dclave').focus();return}
   if(!sc){toast('Conéctate a internet para elegir la sucursal');return}if(!n){$('dnom').focus();return}
   function guardar(est){var cambio=sc!==SUC;DISP=n;SUC=sc;CLAVE_T=cl;
