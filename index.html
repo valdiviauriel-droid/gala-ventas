@@ -121,6 +121,8 @@ tfoot td{font-weight:800;border-bottom:0}
 <section id="t-venta">
   <div class="venta">
     <div>
+      <div class="grid" id="tipoV" style="margin-bottom:8px;grid-template-columns:repeat(2,minmax(0,1fr))"><button class="opt" data-t="venta" aria-pressed="true">Venta</button><button class="opt" data-t="devolucion" aria-pressed="false">Devolución<small>Regresar dinero de un producto</small></button></div>
+      <div id="avisoDev" hidden style="background:#fde8e6;border-left:6px solid var(--red);padding:10px 14px;border-radius:8px;margin-bottom:16px">Registra el producto devuelto, su vendedor y <b>cómo se regresó el dinero</b>. Se resta en el corte de hoy; el corte del día de la venta no cambia. Anota en el comentario la fecha de la venta original.</div>
       <div class="paso"><h2><b>1</b>¿Quién vende?</h2><div class="nota" style="margin:-4px 0 10px">Elige al vendedor y luego toca sus productos. Si otro vendedor agrega productos a la misma venta, cámbialo y sigue agregando.</div><div class="grid" id="vends"></div></div>
       <div class="paso"><h2><b>2</b>Productos de la venta</h2>
         <div class="nota" style="margin:-4px 0 10px">Toca cada producto para agregarlo. Puedes agregar varios y cambiar su precio en la lista.</div>
@@ -138,12 +140,12 @@ tfoot td{font-weight:800;border-bottom:0}
         <div style="display:none">
         </div>
       </div>
-      <div class="paso"><h2><b>3</b>Método de pago</h2><div class="grid" id="metodos"></div>
+      <div class="paso"><h2><b>3</b><span id="t3">Método de pago</span></h2><div class="grid" id="metodos"></div>
         <div id="mixto" hidden style="margin-top:12px">
           <div class="nota" style="margin-bottom:8px">Escribe cuánto pagó con cada método. Toca "Resto" para poner ahí lo que falta.</div>
           <div class="tick" id="mixFilas"></div>
         </div></div>
-      <div class="paso"><h2><b>4</b>Total cobrado</h2>
+      <div class="paso"><h2><b>4</b><span id="t4">Total cobrado</span></h2>
         <div class="totbig" id="monto">$0.00</div><div class="nota">Es la suma de los productos. Para un descuento, cambia el precio en la lista.</div>
       </div>
       <div class="paso"><h2><b>5</b>Comentario <span class="nota" style="font-weight:600">(opcional)</span></h2>
@@ -151,7 +153,7 @@ tfoot td{font-weight:800;border-bottom:0}
       </div>
     </div>
     <aside class="res">
-      <h3>Esta venta</h3>
+      <h3 id="tRes">Esta venta</h3>
       <div class="big" id="rMonto">$0.00</div>
       <dl><dt>Vendedor</dt><dd id="rVend">—</dd><dt>Productos</dt><dd id="rProd">—</dd><dt>Pago</dt><dd id="rMet">—</dd><dt>Comentario</dt><dd id="rCom">—</dd></dl>
       <button id="registrar" disabled>Registrar venta</button>
@@ -221,7 +223,7 @@ tfoot td{font-weight:800;border-bottom:0}
 <div id="sinred" hidden>Sin internet · las ventas se guardan en este equipo</div>
 <div id="toast" role="status"></div>
 <div id="dmodal" hidden><form id="dform">
-  <h3 style="margin-bottom:8px">Configurar este dispositivo <span class="nota" style="font-weight:600">· versión 10</span></h3>
+  <h3 style="margin-bottom:8px">Configurar este dispositivo <span class="nota" style="font-weight:600">· versión 11</span></h3>
   <label for="dclave" style="font-weight:700">Clave de tienda</label>
   <p class="nota" style="margin:2px 0 6px">La da el encargado. Se escribe una sola vez en este equipo.</p>
   <input id="dclave" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Clave de tienda" style="margin-bottom:14px">
@@ -238,7 +240,7 @@ tfoot td{font-weight:800;border-bottom:0}
 (function(){
 var METS=[['efectivo','Efectivo'],['tarjeta','Tarjeta'],['transferencia','Transferencia']];
 var E={hoy:'',sucursales:[],sucursal:null,vendedores:[],productos:[],ventas:[],gastos:[],fondo:0,historial:[]};
-var st={vend:null,items:[],met:null,tab:'venta'};
+var st={vend:null,items:[],met:null,tab:'venta',tipo:'venta'};
 var ocupado=0,enviando=false,CLAVE=null,HIST=[];
 /* ---- Respaldo local: cada venta se guarda primero en el dispositivo ---- */
 function lee(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
@@ -293,9 +295,10 @@ function aplica(est){E=est;E.hoy=ahora().fecha;escribe('gala_estado',est);render
   else if(!SUC||(E.sucursales&&E.sucursales.length&&E.sucursales.indexOf(SUC)<0))pideDisp()}
 function ventasConPend(){var ids={};E.ventas.forEach(function(v){ids[v.id]=1});
   var out=[];PEND.forEach(function(p){if(p.sucursal&&p.sucursal!==SUC)return;var its=p.items||[{producto:p.producto,talla:p.talla,monto:p.monto}];
+    var sg=p.tipo==='devolucion'?-1:1;
     its.forEach(function(it,i){var id=p.items?p.id+'-'+(i+1):p.id;if(ids[id])return;
-      out.push({id:id,ticket:p.id,fecha:p.fecha,hora:p.hora,vendedor:it.vendedor||p.vendedor,producto:it.producto,talla:it.talla,
-        efectivo:it.efectivo!=null?it.efectivo:(p.metodo==='efectivo'?it.monto:0),tarjeta:it.tarjeta!=null?it.tarjeta:(p.metodo==='tarjeta'?it.monto:0),transferencia:it.transferencia!=null?it.transferencia:(p.metodo==='transferencia'?it.monto:0),dispositivo:p.dispositivo,comentario:p.comentario||'',pendiente:true})})});
+      out.push({id:id,ticket:p.id,fecha:p.fecha,hora:p.hora,vendedor:it.vendedor||p.vendedor,producto:(sg<0?'DEVOLUCIÓN · ':'')+it.producto,talla:it.talla,
+        efectivo:sg*(it.efectivo!=null?it.efectivo:(p.metodo==='efectivo'?it.monto:0)),tarjeta:sg*(it.tarjeta!=null?it.tarjeta:(p.metodo==='tarjeta'?it.monto:0)),transferencia:sg*(it.transferencia!=null?it.transferencia:(p.metodo==='transferencia'?it.monto:0)),dispositivo:p.dispositivo,comentario:p.comentario||'',pendiente:true})})});
   return E.ventas.concat(out)}
 function enviarPendientes(){
   if(enviando||!PEND.length)return;enviando=true;var v=PEND[0];
@@ -365,6 +368,11 @@ function renderProds(){var s=$('buscar').value.trim().toLowerCase();var h='';
     if(!s||(p.nombre+' '+(p.vendedor||'')).toLowerCase().indexOf(s)>=0)h+='<button class="opt" data-i="'+i+'">'+esc(p.nombre)+'<small>'+(p.vendedor?esc(p.vendedor)+' · ':'')+$$(p.precio)+'</small></button>'});
   $('prods').innerHTML=h||'<div class="vacio">'+(E.productos.length?'Sin resultados.':'Aún no hay productos. Agrégalos en la pestaña Productos, o escribe el producto abajo.')+'</div>';pintaVenta()}
 function pintaVenta(){
+  var dev=st.tipo==='devolucion';
+  document.querySelectorAll('#tipoV .opt').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===st.tipo)});
+  $('avisoDev').hidden=!dev;$('t3').textContent=dev?'¿Cómo se regresó el dinero?':'Método de pago';$('t4').textContent=dev?'Total devuelto':'Total cobrado';
+  $('tRes').textContent=dev?'Esta devolución':'Esta venta';$('registrar').textContent=dev?'Registrar devolución':'Registrar venta';
+  $('registrar').style.background=dev?'var(--red)':'';$('rMonto').style.color=dev?'var(--red)':'';
   $('vends').innerHTML=E.vendedores.map(function(v){return '<button class="opt" data-v="'+esc(v)+'" aria-pressed="'+(v===st.vend)+'">'+esc(v)+'</button>'}).join('');
   document.querySelectorAll('#metodos .opt').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.m===st.met)});
   var m=totalTicket();$('monto').textContent=$$(m);
@@ -372,24 +380,25 @@ function pintaVenta(){
   $('rVend').textContent=vs_.length?vs_.join(', '):(st.vend||'—');$('rProd').textContent=st.items.length?st.items.map(function(x){return x.producto}).join(', '):'—';
   var pg=pagosVenta();$('rMet').textContent=st.met?(textoPago(pg)||(st.met==='mixto'?'Combinado':'—')):'—';
   if(st.met==='mixto'){var dif=r2(m-sumaPago());$('mixSuma').textContent='Capturado '+$$(sumaPago());
-    $('mixFalta').textContent=dif>0?'Falta asignar '+$$(dif):dif<0?'Sobra '+$$(-dif):'Pago completo ✓';$('mixFalta').style.color=dif?'var(--red)':'inherit'}$('rMonto').textContent=$$(m||0);
+    $('mixFalta').textContent=dif>0?'Falta asignar '+$$(dif):dif<0?'Sobra '+$$(-dif):'Pago completo ✓';$('mixFalta').style.color=dif?'var(--red)':'inherit'}$('rMonto').textContent=(dev&&m?'− ':'')+$$(m||0);
   $('rCom').textContent=$('coment').value.trim()||'—';
   var falta=[];if(!st.items.length&&!st.vend)falta.push('vendedor');if(!st.items.length)falta.push('productos');if(st.items.some(function(x){return !(x.precio>0)}))falta.push('precio de cada producto');if(!st.met)falta.push('método de pago');else if(st.met==='mixto'&&(Math.abs(r2(m-sumaPago()))>0.005||METS.filter(function(x){return PAGO[x[0]]>0}).length<1))falta.push('que los pagos sumen el total');
   $('registrar').disabled=falta.length>0;
   $('falta').textContent=falta.length?'Falta: '+falta.join(', '):'';
 }
 $('coment').addEventListener('input',pintaVenta);
+$('tipoV').addEventListener('click',function(e){var b=e.target.closest('[data-t]');if(!b)return;st.tipo=b.dataset.t;pintaVenta()});
 $('registrar').addEventListener('click',function(){
   var m=totalTicket();if(st.met==='mixto'&&Math.abs(r2(m-sumaPago()))>0.005)return;if(!(st.items.length&&st.met&&m>0)||st.items.some(function(x){return !(x.precio>0)}))return;
   if(!DISP||!SUC){pideDisp();return}
   var a=ahora();
-  var v={id:'V'+Date.now()+Math.floor(Math.random()*1000),fecha:a.fecha,hora:a.hora,sucursal:SUC,comentario:$('coment').value.trim().slice(0,300),vendedor:st.items[0].vendedor,metodo:st.met,monto:m,dispositivo:DISP,pagos:pagosVenta(),
+  var v={id:'V'+Date.now()+Math.floor(Math.random()*1000),fecha:a.fecha,hora:a.hora,sucursal:SUC,tipo:st.tipo,comentario:$('coment').value.trim().slice(0,300),vendedor:st.items[0].vendedor,metodo:st.met,monto:m,dispositivo:DISP,pagos:pagosVenta(),
     items:repartir(st.items.map(function(x){return {vendedor:x.vendedor,producto:x.producto,talla:x.talla,monto:x.precio}}),pagosVenta())};
-  PEND.push(v);RESP.push({id:v.id,fecha:v.fecha,hora:v.hora,vendedor:v.items.map(function(x){return x.vendedor}).filter(function(n,i,a){return a.indexOf(n)===i}).join(', '),producto:v.items.map(function(x){return x.vendedor+': '+x.producto+(x.talla?' T'+x.talla:'')+' '+$$(x.monto)}).join(' + '),metodo:textoPago(v.pagos)+(v.comentario?' · '+v.comentario:''),monto:v.monto,dispositivo:v.dispositivo,enviado:false});
+  PEND.push(v);RESP.push({id:v.id,fecha:v.fecha,hora:v.hora,vendedor:v.items.map(function(x){return x.vendedor}).filter(function(n,i,a){return a.indexOf(n)===i}).join(', '),producto:v.items.map(function(x){return x.vendedor+': '+x.producto+(x.talla?' T'+x.talla:'')+' '+$$(x.monto)}).join(' + '),metodo:(v.tipo==='devolucion'?'DEVOLUCIÓN · ':'')+textoPago(v.pagos)+(v.comentario?' · '+v.comentario:''),monto:v.tipo==='devolucion'?-v.monto:v.monto,dispositivo:v.dispositivo,enviado:false});
   if(RESP.length>1000)RESP=RESP.slice(-1000);
   var ok=escribe('gala_pend',PEND)&&escribe('gala_resp',RESP);
-  toast(ok?'Venta guardada: '+v.items.length+' producto(s) · '+$$(v.monto):'Venta en envío. Ojo: este navegador no permite respaldo local.');
-  $('coment').value='';st.items=[];st.met=null;PAGO={efectivo:0,tarjeta:0,transferencia:0};$('mixto').hidden=true;document.querySelectorAll('#mixFilas input').forEach(function(i){i.value=''});$('prodLibre').value='';$('precioLibre').value='';$('talla').value='';$('buscar').value='';renderTicket();
+  toast(ok?(v.tipo==='devolucion'?'Devolución registrada: − ':'Venta guardada: '+v.items.length+' producto(s) · ')+$$(v.monto):'Venta en envío. Ojo: este navegador no permite respaldo local.');
+  $('coment').value='';st.items=[];st.met=null;st.tipo='venta';PAGO={efectivo:0,tarjeta:0,transferencia:0};$('mixto').hidden=true;document.querySelectorAll('#mixFilas input').forEach(function(i){i.value=''});$('prodLibre').value='';$('precioLibre').value='';$('talla').value='';$('buscar').value='';renderTicket();
   renderTodo();enviarPendientes();
 });
 function renderHoyV(){var vs=ventasConPend().filter(function(v){return v.fecha===E.hoy});
@@ -403,7 +412,7 @@ function calc(vs){var t={efectivo:0,tarjeta:0,transferencia:0};vs.forEach(functi
 function tablaVend(n,vs,editable){var r=vs.filter(function(v){return v.vendedor===n});var s=calc(r);
   var c=function(x){return x?$$(x):''};
   return '<div class="blk"><h3><span>'+esc(n)+'</span><span>'+$$(s.total)+'</span></h3><div class="scroll"><table><thead><tr><th>Hora</th><th>Producto</th><th class="n">Efectivo</th><th class="n">Tarjeta</th><th class="n">Transf.</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
-   (r.length?r.map(function(v){return '<tr><td>'+esc(v.hora)+'</td><td>'+esc(v.producto)+(v.talla?' · T'+esc(v.talla):'')+(v.pendiente?' <span class="pte">por enviar</span>':'')+(v.dispositivo?'<span class="dsp">'+esc(v.dispositivo)+'</span>':'')+(v.comentario?'<span class="dsp" style="color:var(--ink)">“'+esc(v.comentario)+'”</span>':'')+'</td><td class="n">'+c(v.efectivo)+'</td><td class="n">'+c(v.tarjeta)+'</td><td class="n">'+c(v.transferencia)+'</td>'+(editable?'<td>'+(v.pendiente?'':'<button class="x" data-del="'+esc(v.id)+'" aria-label="Borrar venta">✕</button>')+'</td>':'')+'</tr>'}).join('')
+   (r.length?r.map(function(v){return '<tr'+(montoDe(v)<0?' style="color:var(--red)"':'')+'><td>'+esc(v.hora)+'</td><td>'+esc(v.producto)+(v.talla?' · T'+esc(v.talla):'')+(v.pendiente?' <span class="pte">por enviar</span>':'')+(v.dispositivo?'<span class="dsp">'+esc(v.dispositivo)+'</span>':'')+(v.comentario?'<span class="dsp" style="color:var(--ink)">“'+esc(v.comentario)+'”</span>':'')+'</td><td class="n">'+c(v.efectivo)+'</td><td class="n">'+c(v.tarjeta)+'</td><td class="n">'+c(v.transferencia)+'</td>'+(editable?'<td>'+(v.pendiente?'':'<button class="x" data-del="'+esc(v.id)+'" aria-label="Borrar venta">✕</button>')+'</td>':'')+'</tr>'}).join('')
    :'<tr><td colspan="6" class="vacio">Sin ventas</td></tr>')+
    '</tbody><tfoot><tr><td></td><td>Subtotal</td><td class="n">'+$$(s.efectivo)+'</td><td class="n">'+$$(s.tarjeta)+'</td><td class="n">'+$$(s.transferencia)+'</td>'+(editable?'<td></td>':'')+'</tr></tfoot></table></div></div>'}
 function tablaPago(t){return [['Efectivo',t.efectivo],['Tarjeta',t.tarjeta],['Transferencia',t.transferencia]].map(function(x){return '<tr><td>'+x[0]+'</td><td class="n">'+$$(x[1])+'</td></tr>'}).join('')+'<tr><td><b>Total vendido</b></td><td class="n"><b>'+$$(t.total)+'</b></td></tr>'}

@@ -1,7 +1,7 @@
 /* Guarda la app en el equipo para que abra sin internet.
    Con internet siempre carga la versión más reciente; sin internet usa la guardada.
    Al cambiar archivos, sube el número de VERSION. */
-const VERSION = 'gala-v10';
+const VERSION = 'gala-v11';
 const ARCHIVOS = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
