@@ -1,6 +1,6 @@
 /* Guarda la app en el equipo para que abra sin internet.
    Al cambiar archivos, sube el número de VERSION para que los equipos se actualicen. */
-const VERSION = 'gala-v8';
+const VERSION = 'gala-v9';
 const ARCHIVOS = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

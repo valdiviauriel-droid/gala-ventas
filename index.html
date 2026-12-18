@@ -222,6 +222,9 @@ tfoot td{font-weight:800;border-bottom:0}
 <div id="toast" role="status"></div>
 <div id="dmodal" hidden><form id="dform">
   <h3 style="margin-bottom:8px">Configurar este dispositivo</h3>
+  <label for="dclave" style="font-weight:700">Clave de tienda</label>
+  <p class="nota" style="margin:2px 0 6px">La da el encargado. Se escribe una sola vez en este equipo.</p>
+  <input id="dclave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave de tienda" style="margin-bottom:14px">
   <label for="dsuc" style="font-weight:700">Sucursal</label>
   <select id="dsuc" style="width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;margin:6px 0 14px;background:#fff"></select>
   <label for="dnom" style="font-weight:700">Nombre del dispositivo</label>
@@ -242,12 +245,16 @@ function lee(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}cat
 function escribe(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 var PEND=lee('gala_pend',[]);   // ventas aún no confirmadas por Google
 var RESP=lee('gala_resp',[]);   // respaldo de las últimas 1000 ventas en este equipo
-var DISP=lee('gala_disp',''),SUC=lee('gala_suc','');
+var DISP=lee('gala_disp',''),SUC=lee('gala_suc',''),CLAVE_T=lee('gala_clave','');
 function pintaDisp(){$('dispb').textContent=(DISP||'Sin nombre')+' · '+(SUC||'sin sucursal');$('sucTit').textContent=SUC||''}
 function llenaSuc(){var l=(E.sucursales||[]),act=$('dsuc').value||SUC;
   $('dsuc').innerHTML=l.length?l.map(function(n){return '<option'+(n===act?' selected':'')+'>'+esc(n)+'</option>'}).join(''):'<option value="">Conéctate a internet para cargar las sucursales</option>'}
-function pideDisp(){llenaSuc();
-  $('dnom').value=DISP;$('dcan').hidden=!(DISP&&SUC);$('dmodal').hidden=false;setTimeout(function(){$('dnom').focus()},50)}
+function pideDisp(enClave){llenaSuc();if(!(E.sucursales||[]).length)cargaSuc();
+  $('dclave').value=CLAVE_T;$('dnom').value=DISP;$('dcan').hidden=!(DISP&&SUC&&CLAVE_T);$('dmodal').hidden=false;
+  setTimeout(function(){(enClave||!CLAVE_T?$('dclave'):$('dnom')).focus()},50)}
+function cargaSuc(){api('sucursales',[]).then(function(l){E.sucursales=l;llenaSuc()},function(){})}
+var avisoClave=0;
+function claveMala(){if(!$('dmodal').hidden)return;if(Date.now()-avisoClave>5000)toast('La clave de tienda no es correcta. Escríbela de nuevo.');avisoClave=Date.now();pideDisp(true)}
 var cache=lee('gala_estado',null);if(cache){delete cache.historial;E=cache;if(cache.sucursal!==SUC){E.ventas=[];E.gastos=[];E.fondo=0;E.vendedores=[]}}
 function pad(n){return (n<10?'0':'')+n}
 function ahora(){var d=new Date();return {fecha:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),hora:pad(d.getHours())+':'+pad(d.getMinutes())}}
@@ -267,17 +274,17 @@ function confirmar(t,fn){$('mTxt').textContent=t;$('modal').hidden=false;
 /* Llamada al servidor (Google Apps Script, vía internet) */
 var API=(window.GALA_API_URL||'').trim();
 function red(ok){$('sinred').hidden=ok}
-function api(accion,args){
+function api(accion,args,clave){
   if(!API||API.indexOf('PEGA_AQUI')>=0)return Promise.reject(new Error('Falta configurar el enlace del servidor en config.js'));
   var ctl=window.AbortController?new AbortController():null;var tm=setTimeout(function(){ctl&&ctl.abort()},25000);
-  return fetch(API,{method:'POST',redirect:'follow',body:JSON.stringify({accion:accion,args:args||[]}),headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl?ctl.signal:undefined})
+  return fetch(API,{method:'POST',redirect:'follow',body:JSON.stringify({accion:accion,args:args||[],clave:clave!=null?clave:CLAVE_T}),headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl?ctl.signal:undefined})
     .then(function(r){clearTimeout(tm);return r.json()},function(e){clearTimeout(tm);red(false);var x=new Error('Sin internet');x.red=true;throw x})
-    .then(function(j){red(true);if(!j||!j.ok)throw new Error((j&&j.error)||'Error del servidor');return j.data});
+    .then(function(j){red(true);if(!j||!j.ok){var x=new Error((j&&j.error)||'Error del servidor');x.clave=!!(j&&j.codigo==='clave');throw x}return j.data});
 }
 function srv(nombre,args,ok){
   ocupado++;$('cargando').hidden=false;
   api(nombre,args).then(function(res){ocupado--;$('cargando').hidden=!ocupado;ok&&ok(res)},
-    function(err){ocupado--;$('cargando').hidden=!ocupado;toast(err.red?'Se necesita internet para esto. Las ventas sí se pueden registrar.':(err.message||'No se pudo guardar.'));pintaVenta()});
+    function(err){ocupado--;$('cargando').hidden=!ocupado;if(err.clave){claveMala();return}toast(err.red?'Se necesita internet para esto. Las ventas sí se pueden registrar.':(err.message||'No se pudo guardar.'));pintaVenta()});
 }
 function aplica(est){E=est;E.hoy=ahora().fecha;escribe('gala_estado',est);renderTodo();
   if(!$('dmodal').hidden)llenaSuc();
@@ -294,7 +301,7 @@ function enviarPendientes(){
       PEND=PEND.filter(function(p){return p.id!==v.id});escribe('gala_pend',PEND);
       RESP.forEach(function(r){if(r.id===v.id)r.enviado=true});escribe('gala_resp',RESP);
       enviando=false;aplica(est);enviarPendientes()},
-    function(err){enviando=false;if(!err.red)toast('No se pudo enviar una venta: '+err.message);renderPend()})}
+    function(err){enviando=false;if(err.clave)claveMala();else if(!err.red)toast('No se pudo enviar una venta: '+err.message);renderPend()})}
 function renderPend(){$('pend').innerHTML=PEND.length?'<div><span><b>'+PEND.length+' venta(s) guardadas en este equipo, pendientes de enviar a Google.</b> Se envían solas cuando vuelva el internet. No borres el historial del navegador.</span><button id="reint" class="prim">Reintentar ahora</button></div>':'';
   var b=$('reint');if(b)b.onclick=enviarPendientes;
   if(CLAVE&&$('resp'))$('resp').innerHTML=RESP.slice().reverse().slice(0,200).map(function(r){return '<tr><td>'+esc(fCorta(r.fecha))+'</td><td>'+esc(r.hora)+'</td><td>'+esc(r.vendedor)+'</td><td>'+esc(r.producto)+'</td><td>'+esc(r.metodo)+'</td><td class="n">'+$$(r.monto)+'</td><td>'+(r.enviado?'Enviada':'<span class="pte">Pendiente</span>')+'</td></tr>'}).join('')||'<tr><td colspan="7" class="vacio">Sin ventas en este equipo.</td></tr>'}
@@ -453,20 +460,27 @@ function renderTodo(){$('hoy').textContent=fLarga(E.hoy||ahora().fecha);renderPe
   if(st.tab==='corte')renderCorte();if(st.tab==='historial'&&$('hDet').hidden)renderHist()}
 
 /* Arranque y sincronización entre tablets cada 30 s */
-renderTicket();pintaDisp();if(!DISP)pideDisp();
+renderTicket();pintaDisp();if(!DISP||!SUC||!CLAVE_T)pideDisp();
 $('dispb').addEventListener('click',pideDisp);
 $('dcan').addEventListener('click',function(){$('dmodal').hidden=true});
-$('dform').addEventListener('submit',function(e){e.preventDefault();var n=$('dnom').value.trim().slice(0,40),sc=$('dsuc').value;
+$('dform').addEventListener('submit',function(e){e.preventDefault();var n=$('dnom').value.trim().slice(0,40),sc=$('dsuc').value,cl=$('dclave').value.trim();
+  if(!cl){$('dclave').focus();return}
   if(!sc){toast('Conéctate a internet para elegir la sucursal');return}if(!n){$('dnom').focus();return}
-  var cambio=sc!==SUC;DISP=n;SUC=sc;
-  if(!(escribe('gala_disp',DISP)&&escribe('gala_suc',SUC)))toast('Este navegador no deja guardar la configuración; se pedirá de nuevo.');
-  $('dmodal').hidden=true;pintaDisp();
-  if(cambio){st.vend=null;st.items=[];renderTicket();E.ventas=[];E.gastos=[];E.fondo=0;E.vendedores=[];renderTodo();
-    api('getEstado',[SUC]).then(aplica,function(err){toast(err.red?'Sin internet: los vendedores de '+SUC+' se cargarán al conectarse':err.message)})}
-  toast(DISP+' · '+SUC)});
+  function guardar(est){var cambio=sc!==SUC;DISP=n;SUC=sc;CLAVE_T=cl;
+    if(!(escribe('gala_disp',DISP)&&escribe('gala_suc',SUC)&&escribe('gala_clave',CLAVE_T)))toast('Este navegador no deja guardar la configuración; se pedirá de nuevo.');
+    $('dmodal').hidden=true;pintaDisp();
+    if(cambio){st.vend=null;st.items=[];renderTicket();E.ventas=[];E.gastos=[];E.fondo=0;E.vendedores=[];renderTodo()}
+    if(est)aplica(est);toast(DISP+' · '+SUC);enviarPendientes()}
+  /* Se comprueba la clave con el servidor antes de guardarla */
+  var b=$('dform').querySelector('.prim');b.disabled=true;
+  api('getEstado',[sc],cl).then(function(est){b.disabled=false;guardar(est)},function(err){b.disabled=false;
+    if(err.clave){toast('Clave de tienda incorrecta');$('dclave').focus();$('dclave').select();return}
+    if(err.red){guardar(null);toast('Sin internet: la clave se comprobará al conectarse');return}
+    toast(err.message)})});
 renderTodo();
 E.hoy=ahora().fecha;
-api('getEstado',[SUC]).then(function(est){aplica(est);enviarPendientes()},function(err){if(!err.red)toast(err.message);renderTodo()});
+if(!(E.sucursales||[]).length)cargaSuc();
+if(CLAVE_T)api('getEstado',[SUC]).then(function(est){aplica(est);enviarPendientes()},function(err){if(err.clave)claveMala();else if(!err.red)toast(err.message);renderTodo()});
 setInterval(enviarPendientes,15000);
 window.addEventListener('online',enviarPendientes);
 document.addEventListener('visibilitychange',function(){if(document.hidden)bloquear()});
@@ -475,7 +489,7 @@ $('rDesc').addEventListener('click',function(e){e.preventDefault();
   var l=['Fecha,Hora,Vendedor,Producto,Metodo,Monto,Estado,Dispositivo'].concat(RESP.map(function(r){return [r.fecha,r.hora,r.vendedor,'"'+String(r.producto).replace(/"/g,'""')+'"','"'+String(r.metodo).replace(/"/g,'""')+'"',r.monto,r.enviado?'Enviada':'Pendiente','"'+String(r.dispositivo||'').replace(/"/g,'""')+'"'].join(',')}));
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+l.join('\n')],{type:'text/csv'}));a.download='Respaldo ventas '+ahora().fecha+'.csv';document.body.appendChild(a);a.click();a.remove()});
 setInterval(function(){if(!ocupado&&!enviando&&!document.hidden&&$('modal').hidden&&document.activeElement.tagName!=='INPUT')
-  api('getEstado',[SUC]).then(aplica,function(){})},30000);
+  if(CLAVE_T&&$('dmodal').hidden)api('getEstado',[SUC]).then(aplica,function(err){if(err.clave)claveMala()})},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 })();
 </script>
