@@ -1,8 +1,8 @@
 /* Guarda la app en el equipo para que abra sin internet.
    Con internet siempre carga la versión más reciente; sin internet usa la guardada.
    Al cambiar archivos, sube el número de VERSION. */
-const VERSION = 'gala-v11';
-const ARCHIVOS = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'gala-v12';
+const ARCHIVOS = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'jspdf.min.js', 'jspdf-autotable.min.js', 'logo-pdf.jpg'];
 
 self.addEventListener('install', e => {
   // cache:'reload' evita guardar una copia vieja que el navegador tuviera en memoria

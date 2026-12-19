@@ -223,7 +223,7 @@ tfoot td{font-weight:800;border-bottom:0}
 <div id="sinred" hidden>Sin internet · las ventas se guardan en este equipo</div>
 <div id="toast" role="status"></div>
 <div id="dmodal" hidden><form id="dform">
-  <h3 style="margin-bottom:8px">Configurar este dispositivo <span class="nota" style="font-weight:600">· versión 11</span></h3>
+  <h3 style="margin-bottom:8px">Configurar este dispositivo <span class="nota" style="font-weight:600">· versión 12</span></h3>
   <label for="dclave" style="font-weight:700">Clave de tienda</label>
   <p class="nota" style="margin:2px 0 6px">La da el encargado. Se escribe una sola vez en este equipo.</p>
   <input id="dclave" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Clave de tienda" style="margin-bottom:14px">
@@ -451,12 +451,90 @@ function renderHist(){if(!CLAVE)return;var s=$('hBuscar').value,sc=$('hSuc').val
 $('hBuscar').addEventListener('input',renderHist);$('hSuc').addEventListener('change',renderHist);
 $('hList').addEventListener('click',function(e){var b=e.target.closest('[data-h]');if(!b)return;var c=HIST[+b.dataset.h];
   srv('detalleCorte',[c.pestana,CLAVE],function(d){$('hList').hidden=true;var el=$('hDet');el.hidden=false;
-    el.innerHTML='<div class="ctop"><div><button id="hVolver">← Volver</button><h2 style="margin-top:12px">'+esc(fLarga(c.fecha))+'</h2><div class="nota">'+esc(c.pestana)+' · cerrado a las '+esc(c.cerrado)+'</div></div></div>'+
+    el.innerHTML='<div class="ctop"><div><button id="hVolver">← Volver</button><h2 style="margin-top:12px">'+esc(fLarga(c.fecha))+'</h2><div class="nota">'+esc(c.pestana)+' · cerrado a las '+esc(c.cerrado)+'</div></div><button id="hPdf" class="prim">Descargar PDF del corte</button></div>'+
       '<div class="vgrid">'+d.ventas.map(function(v){return v.vendedor}).filter(function(n,i,a){return a.indexOf(n)===i}).map(function(n){return tablaVend(n,d.ventas,false)}).join('')+'</div>'+
       '<div class="resumen"><div class="blk"><h3>Forma de pago</h3><table><tbody>'+tablaPago(c)+'</tbody></table></div>'+
-      '<div class="blk"><h3>Gastos</h3><div style="font-size:28px;font-weight:800">'+$$(c.gastos)+'</div><div class="nota">El detalle está en la pestaña del corte.</div></div>'+
+      '<div class="blk"><h3>Gastos</h3><table><tbody>'+((d.gastos||[]).length?d.gastos.map(function(g){return '<tr><td>'+esc(g.concepto)+'</td><td class="n">'+$$(g.monto)+'</td></tr>'}).join(''):'')+'<tr><td><b>Total gastos</b></td><td class="n"><b>'+$$(c.gastos)+'</b></td></tr></tbody></table></div>'+
       '<div class="sobre"><div><b>En caja (fondo) · informativo</b><div style="font-size:24px;font-weight:800">'+$$(c.fondo)+'</div></div><div><small>Total en sobre = efectivo − gastos</small><div class="v">'+$$(c.efectivo-c.gastos)+'</div></div></div></div>';
-    $('hVolver').onclick=function(){el.hidden=true;$('hList').hidden=false}})});
+    $('hVolver').onclick=function(){el.hidden=true;$('hList').hidden=false};
+    $('hPdf').onclick=function(){pdfCorte(c,d)}})});
+
+/* ---------- PDF del corte (se arma en el equipo; funciona también sin internet una vez cargada la app) ---------- */
+function cargaScript(src){return new Promise(function(ok,mal){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=mal;document.head.appendChild(s)})}
+function cargaPDF(){if(window.jspdf&&window.jspdf.jsPDF&&window.jspdf.jsPDF.API.autoTable)return Promise.resolve();
+  return (window.jspdf?Promise.resolve():cargaScript('jspdf.min.js')).then(function(){return cargaScript('jspdf-autotable.min.js')})}
+function imgData(url){return fetch(url).then(function(r){return r.blob()}).then(function(b){return new Promise(function(ok){var fr=new FileReader();fr.onload=function(){ok(fr.result)};fr.readAsDataURL(b)})}).catch(function(){return null})}
+function pdfCorte(c,d){
+  var b=$('hPdf');b.disabled=true;b.textContent='Preparando PDF…';
+  Promise.all([cargaPDF(),imgData('logo-pdf.jpg')]).then(function(r){
+    var logo=r[1],J=window.jspdf.jsPDF,doc=new J({unit:'pt',format:'letter'});
+    var W=doc.internal.pageSize.getWidth(),M=40,y=0,neg=[200,55,45],tinta=[21,22,26],gris=[90,96,112],amar=[255,216,74];
+    var din=function(n){return fmt.format(+n||0).replace('−','-')};
+    /* Encabezado negro con el logo */
+    doc.setFillColor(21,22,26);doc.rect(0,0,W,84,'F');
+    if(logo)doc.addImage(logo,'JPEG',M,15,153,54);
+    doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('CORTE DE CAJA',W-M,36,{align:'right'});
+    doc.setFont('helvetica','normal');doc.setFontSize(12);doc.text(c.sucursal+'  ·  '+fLarga(c.fecha),W-M,54,{align:'right'});
+    doc.text('Cerrado a las '+c.cerrado,W-M,70,{align:'right'});
+    y=104;doc.setTextColor(tinta[0],tinta[1],tinta[2]);
+    /* Resumen en recuadros */
+    var cajas=[['Efectivo',c.efectivo],['Tarjeta',c.tarjeta],['Transferencia',c.transferencia],['Total vendido',c.total]],bw=(W-2*M-3*10)/4;
+    cajas.forEach(function(k,i){var x=M+i*(bw+10);doc.setFillColor(i===3?235:244,i===3?236:245,i===3?240:247);doc.roundedRect(x,y,bw,50,6,6,'F');
+      doc.setFontSize(10);doc.setFont('helvetica','normal');doc.setTextColor(gris[0],gris[1],gris[2]);doc.text(k[0],x+12,y+18);
+      doc.setFontSize(15);doc.setFont('helvetica','bold');doc.setTextColor(tinta[0],tinta[1],tinta[2]);doc.text(din(k[1]),x+12,y+38)});
+    y+=62;
+    doc.setFillColor(amar[0],amar[1],amar[2]);doc.roundedRect(M,y,W-2*M,48,6,6,'F');
+    doc.setFontSize(12);doc.setFont('helvetica','bold');doc.text('TOTAL EN SOBRE',M+14,y+20);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Efectivo '+din(c.efectivo)+'  -  Gastos '+din(c.gastos),M+14,y+36);
+    doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text(din(c.efectivo-c.gastos),W-M-14,y+32,{align:'right'});
+    y+=62;
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(gris[0],gris[1],gris[2]);
+    doc.text('Ventas (tickets): '+c.n+'     Fondo en caja (informativo): '+din(c.fondo),M,y);y+=16;
+    /* Ventas por vendedor */
+    var vends=d.ventas.map(function(v){return v.vendedor}).filter(function(n,i,a){return a.indexOf(n)===i});
+    vends.forEach(function(n){var rs=d.ventas.filter(function(v){return v.vendedor===n});
+      var s={e:0,t:0,r:0};rs.forEach(function(v){s.e+=v.efectivo;s.t+=v.tarjeta;s.r+=v.transferencia});
+      var cel=function(x){return x?din(x):''};
+      doc.autoTable({startY:y+8,margin:{left:M,right:M},theme:'grid',
+        head:[[n.toUpperCase(),'Hora','Talla','Efectivo','Tarjeta','Transf.']],
+        body:rs.map(function(v){return [v.producto+(v.comentario?'\n'+v.comentario:''),v.hora,v.talla||'',cel(v.efectivo),cel(v.tarjeta),cel(v.transferencia)]}),
+        foot:[['Subtotal','','',din(s.e),din(s.t),din(s.r)],['Total '+n,'','','','',din(s.e+s.t+s.r)]],
+        styles:{fontSize:9,cellPadding:4,lineColor:[225,226,230],lineWidth:.5,textColor:tinta},
+        headStyles:{fillColor:tinta,textColor:255,fontStyle:'bold'},footStyles:{fillColor:[244,245,247],textColor:tinta,fontStyle:'bold'},
+        columnStyles:{1:{halign:'center',cellWidth:46},2:{halign:'center',cellWidth:46},3:{halign:'right',cellWidth:86},4:{halign:'right',cellWidth:86},5:{halign:'right',cellWidth:86}},
+        didParseCell:function(h){if(h.column.index>=3)h.cell.styles.halign='right';if(h.section==='body'){var v=rs[h.row.index];if(v&&(v.efectivo+v.tarjeta+v.transferencia)<0)h.cell.styles.textColor=neg}}});
+      y=doc.lastAutoTable.finalY+6});
+    if(!vends.length){doc.setFontSize(11);doc.text('Sin ventas en este corte.',M,y+20);y+=30}
+    /* Gastos y cuadre */
+    var gs=d.gastos||[];
+    doc.autoTable({startY:y+14,margin:{left:M,right:W/2+5},theme:'grid',head:[['GASTOS','Monto']],
+      body:gs.length?gs.map(function(g){return [g.concepto,din(g.monto)]}):[['Sin gastos','']],foot:[['Total gastos',din(c.gastos)]],
+      styles:{fontSize:9,cellPadding:4,lineColor:[225,226,230],lineWidth:.5,textColor:tinta},headStyles:{fillColor:tinta,textColor:255},
+      footStyles:{fillColor:[244,245,247],textColor:tinta,fontStyle:'bold'},columnStyles:{1:{halign:'right',cellWidth:90}},didParseCell:function(h){if(h.column.index===1)h.cell.styles.halign='right'}});
+    var y1=doc.lastAutoTable.finalY,pg1=doc.internal.getCurrentPageInfo().pageNumber;
+    doc.autoTable({startY:y+14,margin:{left:W/2+5,right:M},theme:'grid',head:[['CUADRE DE EFECTIVO','']],
+      body:[['+ Efectivo',din(c.efectivo)],['- Gastos',din(c.gastos)],['= Total en sobre',din(c.efectivo-c.gastos)]],
+      styles:{fontSize:9.5,cellPadding:5,lineColor:[225,226,230],lineWidth:.5,textColor:tinta},headStyles:{fillColor:tinta,textColor:255},columnStyles:{1:{halign:'right'}},
+      didParseCell:function(h){if(h.section==='body'&&h.row.index===2){h.cell.styles.fillColor=amar;h.cell.styles.fontStyle='bold';h.cell.styles.fontSize=12}}});
+    y=Math.max(y1,doc.lastAutoTable.finalY)+42;
+    /* Firmas */
+    if(y>doc.internal.pageSize.getHeight()-44){doc.addPage();y=80}
+    doc.setDrawColor(150,150,150);doc.setLineWidth(.7);
+    doc.line(M,y,M+200,y);doc.line(W-M-200,y,W-M,y);
+    doc.setFontSize(10);doc.setTextColor(gris[0],gris[1],gris[2]);doc.text('Entregó',M+100,y+14,{align:'center'});doc.text('Recibió',W-M-100,y+14,{align:'center'});
+    /* Pie de página */
+    var np=doc.internal.getNumberOfPages();
+    for(var i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(140,140,140);
+      doc.text('GALA Sneakers · '+c.pestana,M,doc.internal.pageSize.getHeight()-20);doc.text('Página '+i+' de '+np,W-M,doc.internal.pageSize.getHeight()-20,{align:'right'})}
+    var nombre=('Corte '+c.sucursal+' '+c.fecha).replace(/[^A-Za-z0-9 _.-]/g,'')+'.pdf',blob=doc.output('blob');
+    guardaArchivo(blob,nombre);b.disabled=false;b.textContent='Descargar PDF del corte'})
+  .catch(function(){b.disabled=false;b.textContent='Descargar PDF del corte';toast('No se pudo preparar el PDF. Abre la app con internet una vez y vuelve a intentar.')})}
+function guardaArchivo(blob,nombre){
+  try{var f=new File([blob],nombre,{type:'application/pdf'});
+    if(/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){
+      navigator.share({files:[f],title:nombre}).catch(function(){});return}}catch(e){}
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000);toast('PDF descargado: '+nombre)}
 
 /* ---- Productos ---- */
 function renderProdTab(){var act=$('pVen').value;
